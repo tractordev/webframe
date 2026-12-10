@@ -436,7 +436,7 @@ manual steps in the VM display. They're listed in
   console to webframe. Run it with `-c` and type `send("ls\n")`. It needs
   `buildroot-bzimage68.bin` next to it; see the file for where to get it.
 - [tts.html](examples/tts.html) lists the browser's speech synthesis voices
-  and plays test text using the selected voice. Run `webframe -w examples/tts.html`.
+  and plays test text using the selected voice. Run `webframe -w 1000x700 examples/tts.html`.
 
 ## License
 

@@ -37,8 +37,8 @@
       color: var(--text);
       font: 1rem/1.5 system-ui, sans-serif;
     }
-    main { max-width: 68rem; margin: 0 auto; padding: clamp(1rem, 4vw, 3rem); }
-    header { margin-bottom: 1.5rem; }
+    main { max-width: 68rem; margin: 0 auto; padding: clamp(.875rem, 3vw, 2rem); }
+    header { margin-bottom: 1rem; }
     h1, h2, p { margin: 0; }
     h1 { font-size: clamp(1.85rem, 4vw, 2.75rem); line-height: 1.15; }
     h2 { font-size: 1.125rem; }
@@ -63,7 +63,7 @@
       font: inherit;
     }
     input[type="search"], textarea { width: 100%; padding: .625rem .75rem; }
-    textarea { display: block; min-height: 10rem; resize: vertical; }
+    textarea { display: block; min-height: 7rem; resize: vertical; }
     button { padding: .45rem .85rem; cursor: pointer; }
     button:disabled { opacity: .55; cursor: default; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -93,10 +93,74 @@
     .voice:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
     .selection { margin-top: .375rem; overflow-wrap: anywhere; }
     .actions { margin-top: 1rem; }
-    #speech-status { margin-top: .75rem; }
-    @media (max-width: 44rem) {
+    #speech-status, #snippet-panel { margin-top: .75rem; }
+    #speech-status:empty { margin: 0; }
+    #language-filter { position: relative; margin-top: .625rem; }
+    summary { width: fit-content; cursor: pointer; font-weight: 600; }
+    #language-filter summary {
+      padding: .375rem .75rem;
+      border: 1px solid var(--border);
+      border-radius: .5rem;
+      background: var(--field);
+    }
+    .language-menu {
+      position: absolute;
+      inset: calc(100% + .375rem) 0 auto;
+      z-index: 1;
+      padding: .625rem;
+      border: 1px solid var(--border);
+      border-radius: .5rem;
+      background: var(--surface);
+      box-shadow: 0 .5rem 1.5rem #0003;
+    }
+    .language-menu label[for] { margin: 0 0 .375rem; }
+    #language-options { max-height: clamp(5rem, calc(100vh - 25rem), 15rem); overflow-y: auto; margin-top: .375rem; }
+    .language-option { display: flex; align-items: baseline; gap: .375rem; padding: .25rem; cursor: pointer; }
+    .language-option[hidden] { display: none; }
+    .language-option input { accent-color: var(--accent); flex-shrink: 0; }
+    .language-option small { color: var(--muted); }
+    .language-group { display: flex; align-items: center; justify-content: space-between; gap: .375rem; }
+    .variants { padding-left: .875rem; }
+    .variants-toggle, #clear-languages, .chip { font-size: .8125rem; padding: .2rem .5rem; }
+    #clear-languages, #no-languages { margin-top: .375rem; }
+    #language-chips { display: flex; gap: .375rem; overflow-x: auto; }
+    #language-chips:not(:empty) { padding: .5rem .125rem .125rem; }
+    .chip { flex: none; background: var(--selected); }
+    #snippet-panel { border-top: 1px solid var(--border); padding-top: .75rem; }
+    #snippet-panel p { margin: .5rem 0; font-size: .875rem; }
+    pre {
+      max-height: min(16rem, 38vh);
+      overflow: auto;
+      margin: .5rem 0;
+      padding: .625rem;
+      border: 1px solid var(--border);
+      border-radius: .5rem;
+      background: var(--field);
+      font-size: .8125rem;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 47rem) {
+      h1 { font-size: 1.65rem; }
+      .panels { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+      section { padding: .875rem; }
+    }
+    @media (max-width: 35rem) {
       .panels { grid-template-columns: 1fr; }
       .voice-list { max-height: 13rem; }
+    }
+    @media (min-width: 35.01rem) and (min-height: 27rem) {
+      main { display: flex; flex-direction: column; height: 100vh; }
+      .panels { flex: 1; min-height: 0; }
+      .voices-panel, .voice-picker { display: flex; flex-direction: column; min-height: 0; }
+      .voices-panel > :not(.voice-picker), .voice-picker > .voice { flex-shrink: 0; }
+      .voice-picker, .voice-list { flex: 1; min-height: 0; }
+      .voice-list { max-height: none; }
+      .preview-panel { display: flex; flex-direction: column; overflow: auto; }
+      .preview-panel > :not(#snippet-panel), #snippet-panel > :not(pre) { flex-shrink: 0; }
+      #snippet-panel[open] { display: flex; flex-direction: column; min-height: 0; }
+      #snippet-panel::details-content { display: flex; flex-direction: column; min-height: 0; }
+      #snippet-panel pre { min-height: 3rem; }
     }
   </style>
 </head>
@@ -108,15 +172,26 @@
     </header>
 
     <div class="panels">
-      <section aria-labelledby="voices-heading">
+      <section class="voices-panel" aria-labelledby="voices-heading">
         <div class="row heading">
           <h2 id="voices-heading">Voices</h2>
           <button id="refresh" type="button" disabled>Refresh voices</button>
         </div>
+        <details id="language-filter" hidden>
+          <summary>Languages</summary>
+          <div class="language-menu">
+            <label for="language-search">Find a language</label>
+            <input id="language-search" type="search" placeholder="For example, English or ja-JP">
+            <div id="language-options" role="group" aria-label="Available languages"></div>
+            <p id="no-languages" class="muted" role="status" hidden>No matching languages.</p>
+            <button id="clear-languages" type="button" disabled>Clear languages</button>
+          </div>
+        </details>
+        <div id="language-chips" role="group" aria-label="Selected languages"></div>
         <label for="search">Filter by name or language</label>
         <input id="search" type="search" placeholder="For example, en-US" disabled>
         <p id="voice-count" class="count muted" role="status">Checking for voices…</p>
-        <div role="group" aria-labelledby="voices-heading">
+        <div class="voice-picker" role="group" aria-labelledby="voices-heading">
           <label class="voice">
             <input id="default-voice" type="radio" name="voice" checked disabled>
             <span><strong>Browser default</strong></span>
@@ -125,16 +200,25 @@
         </div>
       </section>
 
-      <section aria-labelledby="preview-heading">
+      <section class="preview-panel" aria-labelledby="preview-heading">
         <h2 id="preview-heading">Preview</h2>
         <p id="selected-voice" class="selection muted">Voice: Browser default</p>
         <label for="sample">Text to speak</label>
-        <textarea id="sample" rows="6" dir="auto">Hello! This is a test of the browser's built-in text-to-speech. How does this voice sound?</textarea>
+        <textarea id="sample" rows="5" dir="auto">Hello! This is a test of the browser's built-in text-to-speech. How does this voice sound?</textarea>
         <div class="row actions">
           <button id="speak" class="primary" type="button" disabled>Speak</button>
           <button id="stop" type="button" disabled>Stop</button>
         </div>
         <p id="speech-status" class="muted" role="status"></p>
+        <details id="snippet-panel" hidden>
+          <summary>Webpage code</summary>
+          <p id="snippet-note" class="muted"></p>
+          <pre tabindex="0" aria-label="HTML example"><code id="snippet"></code></pre>
+          <div class="row">
+            <button id="copy-snippet" type="button">Copy code</button>
+            <span id="copy-status" class="muted" role="status"></span>
+          </div>
+        </details>
       </section>
     </div>
   </main>
@@ -145,6 +229,13 @@
       const Utterance = window.SpeechSynthesisUtterance;
       const search = document.querySelector("#search");
       const refresh = document.querySelector("#refresh");
+      const languageFilter = document.querySelector("#language-filter");
+      const languageSummary = languageFilter.querySelector("summary");
+      const languageSearch = document.querySelector("#language-search");
+      const languageOptions = document.querySelector("#language-options");
+      const noLanguages = document.querySelector("#no-languages");
+      const clearLanguages = document.querySelector("#clear-languages");
+      const languageChips = document.querySelector("#language-chips");
       const voiceCount = document.querySelector("#voice-count");
       const defaultVoice = document.querySelector("#default-voice");
       const voiceList = document.querySelector("#voice-list");
@@ -153,6 +244,11 @@
       const speak = document.querySelector("#speak");
       const stop = document.querySelector("#stop");
       const status = document.querySelector("#speech-status");
+      const snippetPanel = document.querySelector("#snippet-panel");
+      const snippet = document.querySelector("#snippet");
+      const snippetNote = document.querySelector("#snippet-note");
+      const copySnippet = document.querySelector("#copy-snippet");
+      const copyStatus = document.querySelector("#copy-status");
 
       if (!synth || typeof Utterance !== "function") {
         voiceCount.textContent = "Voice listing unavailable.";
@@ -163,16 +259,199 @@
       let voices = [];
       let selectedVoice = null;
       let activeUtterance = null;
+      let languageGroups = [];
+      let languageLabels = new Map();
+      const selectedLanguages = new Set();
+      const displayNames = typeof Intl.DisplayNames === "function"
+        ? new Intl.DisplayNames("en", { type: "language", languageDisplay: "standard" })
+        : null;
+
+      function languageTag(voice) {
+        return voice.lang.toLowerCase().replace(/_/g, "-") || "und";
+      }
+
+      function languageName(tag) {
+        if (tag === "und") return "Unknown language";
+        try {
+          return displayNames?.of(tag) ?? tag;
+        } catch {
+          return tag;
+        }
+      }
+
+      function languageCheckbox(name, tags, code) {
+        const label = document.createElement("label");
+        label.className = "language-option";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        label.append(checkbox, name);
+        if (code) {
+          const small = document.createElement("small");
+          small.textContent = code;
+          label.append(small);
+        }
+        checkbox.addEventListener("change", () => setLanguages(tags, checkbox.checked));
+        return { label, checkbox };
+      }
+
+      function setLanguages(tags, checked) {
+        for (const tag of tags) {
+          if (checked) selectedLanguages.add(tag);
+          else selectedLanguages.delete(tag);
+        }
+        updateLanguageSelection();
+        renderVoices();
+      }
+
+      function updateLanguageSelection() {
+        const chips = [];
+        for (const group of languageGroups) {
+          const selected = group.tags.filter(tag => selectedLanguages.has(tag));
+          if (group.checkbox) {
+            group.checkbox.checked = selected.length === group.tags.length;
+            group.checkbox.indeterminate = selected.length > 0 && !group.checkbox.checked;
+          }
+          for (const option of group.options) option.checkbox.checked = selectedLanguages.has(option.tag);
+          if (group.checkbox?.checked) {
+            chips.push({ name: group.name, tags: group.tags });
+          } else {
+            for (const tag of selected) chips.push({ name: languageLabels.get(tag), tags: [tag] });
+          }
+        }
+        languageChips.replaceChildren(...chips.map(({ name, tags }) => {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "chip";
+          chip.textContent = `${name} ×`;
+          chip.setAttribute("aria-label", `Remove ${name}`);
+          chip.addEventListener("click", () => {
+            setLanguages(tags, false);
+            languageSummary.focus();
+          });
+          return chip;
+        }));
+        languageSummary.textContent = selectedLanguages.size ? `Languages (${selectedLanguages.size})` : "Languages";
+        clearLanguages.disabled = !selectedLanguages.size;
+      }
+
+      function filterLanguageOptions() {
+        const query = languageSearch.value.trim().toLowerCase();
+        let found = false;
+        for (const group of languageGroups) {
+          const groupMatches = group.name.toLowerCase().includes(query);
+          for (const option of group.options) {
+            option.label.hidden = !groupMatches && !option.searchText.includes(query);
+          }
+          group.container.hidden = group.options.every(option => option.label.hidden);
+          found ||= !group.container.hidden;
+          if (group.variants) {
+            const expanded = Boolean(query) || group.expanded;
+            group.variants.hidden = !expanded;
+            group.toggle.setAttribute("aria-expanded", expanded);
+            group.toggle.disabled = Boolean(query);
+          }
+        }
+        noLanguages.hidden = found;
+      }
+
+      function renderLanguages() {
+        const tagsByLanguage = new Map();
+        languageLabels = new Map();
+        for (const voice of voices) {
+          const tag = languageTag(voice);
+          if (languageLabels.has(tag)) continue;
+          languageLabels.set(tag, languageName(tag));
+          const base = tag.split("-")[0];
+          if (!tagsByLanguage.has(base)) tagsByLanguage.set(base, []);
+          tagsByLanguage.get(base).push(tag);
+        }
+        for (const tag of selectedLanguages) {
+          if (!languageLabels.has(tag)) selectedLanguages.delete(tag);
+        }
+
+        const expanded = new Set(languageGroups.filter(group => group.expanded).map(group => group.base));
+        languageGroups = [...tagsByLanguage].map(([base, tags]) => {
+          const name = languageName(base);
+          const container = document.createElement("div");
+          const options = tags.sort((a, b) => languageLabels.get(a).localeCompare(languageLabels.get(b)))
+            .map(tag => {
+              const label = languageLabels.get(tag);
+              return { tag, searchText: `${label} ${tag}`.toLowerCase(), ...languageCheckbox(label, [tag], tag) };
+            });
+          const group = { base, name, tags, options, container, expanded: expanded.has(base) };
+          if (tags.length === 1) {
+            container.append(options[0].label);
+            return group;
+          }
+
+          const heading = document.createElement("div");
+          heading.className = "language-group";
+          const { label, checkbox } = languageCheckbox(name, tags);
+          checkbox.setAttribute("aria-label", `All ${name} variants`);
+          const toggle = document.createElement("button");
+          toggle.type = "button";
+          toggle.className = "variants-toggle";
+          toggle.textContent = `Variants (${tags.length})`;
+          toggle.setAttribute("aria-label", `${name} variants (${tags.length})`);
+          const variants = document.createElement("div");
+          variants.className = "variants";
+          variants.id = `variants-${base}`;
+          toggle.setAttribute("aria-controls", variants.id);
+          toggle.addEventListener("click", () => {
+            group.expanded = !group.expanded;
+            filterLanguageOptions();
+          });
+          variants.append(...options.map(option => option.label));
+          heading.append(label, toggle);
+          container.append(heading, variants);
+          return Object.assign(group, { checkbox, toggle, variants });
+        }).sort((a, b) => a.name.localeCompare(b.name));
+        languageOptions.replaceChildren(...languageGroups.map(group => group.container));
+        languageFilter.hidden = !languageGroups.length;
+        if (languageFilter.hidden) languageFilter.open = false;
+        filterLanguageOptions();
+        updateLanguageSelection();
+      }
+
+      function updateSnippet() {
+        const literal = value => JSON.stringify(value).replace(/</g, "\\u003c");
+        const voice = selectedVoice;
+        const lookup = voice ? `
+    const voices = synth.getVoices();
+    const voice = voices.find(voice => voice.voiceURI === ${literal(voice.voiceURI)} && voice.lang === ${literal(voice.lang)})
+      ?? voices.find(voice => voice.name === ${literal(voice.name)} && voice.lang === ${literal(voice.lang)});
+    if (voice) utterance.voice = voice;
+    utterance.lang = ${literal(voice.lang)};` : "";
+        snippet.textContent = `<button id="speak-example" type="button">Speak</button>
+<script>
+  const synth = window.speechSynthesis;${voice ? "\n  synth?.getVoices();" : ""}
+
+  document.querySelector("#speak-example").addEventListener("click", () => {
+    if (!synth) return;
+    const utterance = new SpeechSynthesisUtterance(${literal(sample.value.trim())});${lookup}
+    synth.speak(utterance);
+  });
+<\/script>`;
+        snippetNote.textContent = voice
+          ? `Uses ${voice.name} when available. The browser can choose a fallback voice for ${voice.lang}.`
+          : "Uses the browser’s default voice.";
+        copyStatus.textContent = "";
+      }
 
       function selectVoice(voice) {
         selectedVoice = voice;
         defaultVoice.checked = !voice;
         selection.textContent = voice ? `Voice: ${voice.name} (${voice.lang})` : "Voice: Browser default";
+        updateSnippet();
       }
 
       function renderVoices() {
         const query = search.value.trim().toLowerCase();
-        const matches = voices.filter(voice => `${voice.name} ${voice.lang}`.toLowerCase().includes(query));
+        const matches = voices.filter(voice => {
+          const tag = languageTag(voice);
+          return (!selectedLanguages.size || selectedLanguages.has(tag)) &&
+            `${voice.name} ${voice.lang} ${languageLabels.get(tag)}`.toLowerCase().includes(query);
+        });
         const rows = matches.map(voice => {
           const row = document.createElement("label");
           row.className = "voice";
@@ -210,6 +489,7 @@
           selectVoice(voices.find(voice => voice.voiceURI === previous.voiceURI &&
             voice.name === previous.name && voice.lang === previous.lang) ?? null);
         }
+        renderLanguages();
         renderVoices();
       }
 
@@ -256,9 +536,40 @@
 
       defaultVoice.addEventListener("change", () => selectVoice(null));
       search.addEventListener("input", renderVoices);
+      languageSearch.addEventListener("input", filterLanguageOptions);
+      clearLanguages.addEventListener("click", () => {
+        setLanguages([...selectedLanguages], false);
+        languageSearch.focus();
+      });
+      document.addEventListener("click", event => {
+        if (!languageFilter.contains(event.target)) languageFilter.open = false;
+      });
+      languageFilter.addEventListener("keydown", event => {
+        if (event.key === "Escape" && languageFilter.open) {
+          event.preventDefault();
+          languageFilter.open = false;
+          languageSummary.focus();
+        }
+      });
+      sample.addEventListener("input", updateSnippet);
+      copySnippet.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(snippet.textContent);
+          copyStatus.textContent = "Copied.";
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(snippet);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          copyStatus.textContent = "Code selected. Use your keyboard shortcut to copy it.";
+        }
+      });
       refresh.addEventListener("click", refreshVoices);
       synth.addEventListener("voiceschanged", refreshVoices);
       search.disabled = refresh.disabled = defaultVoice.disabled = speak.disabled = false;
+      snippetPanel.hidden = false;
+      updateSnippet();
       refreshVoices();
     })();
   </script>
