@@ -128,17 +128,23 @@
     .chip { flex: none; background: var(--selected); }
     #snippet-panel { border-top: 1px solid var(--border); padding-top: .75rem; }
     #snippet-panel p { margin: .5rem 0; font-size: .875rem; }
-    pre {
-      max-height: min(16rem, 38vh);
+    #snippet {
+      height: min(16rem, 38vh);
+      min-height: 3rem;
       overflow: auto;
       margin: .5rem 0;
-      padding: .625rem;
+      font: .8125rem/1.5 ui-monospace, monospace;
+      white-space: pre;
+    }
+    #snippet-status:empty { margin: 0; }
+    #snippet-status { overflow-wrap: anywhere; }
+    #snippet-result iframe {
+      display: block;
+      width: 100%;
+      height: 5rem;
       border: 1px solid var(--border);
       border-radius: .5rem;
       background: var(--field);
-      font-size: .8125rem;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
     }
     @media (max-width: 47rem) {
       h1 { font-size: 1.65rem; }
@@ -157,10 +163,9 @@
       .voice-picker, .voice-list { flex: 1; min-height: 0; }
       .voice-list { max-height: none; }
       .preview-panel { display: flex; flex-direction: column; overflow: auto; }
-      .preview-panel > :not(#snippet-panel), #snippet-panel > :not(pre) { flex-shrink: 0; }
+      .preview-panel > :not(#snippet-panel), #snippet-panel > :not(#snippet) { flex-shrink: 0; }
       #snippet-panel[open] { display: flex; flex-direction: column; min-height: 0; }
       #snippet-panel::details-content { display: flex; flex-direction: column; min-height: 0; }
-      #snippet-panel pre { min-height: 3rem; }
     }
   </style>
 </head>
@@ -213,11 +218,15 @@
         <details id="snippet-panel" hidden>
           <summary>Webpage code</summary>
           <p id="snippet-note" class="muted"></p>
-          <pre tabindex="0" aria-label="HTML example"><code id="snippet"></code></pre>
+          <textarea id="snippet" aria-label="Webpage code editor" aria-describedby="snippet-note"
+            spellcheck="false" autocapitalize="off" dir="ltr"></textarea>
           <div class="row">
+            <button id="run-snippet" class="primary" type="button">Run</button>
             <button id="copy-snippet" type="button">Copy code</button>
-            <span id="copy-status" class="muted" role="status"></span>
+            <button id="reset-snippet" type="button" disabled>Reset code</button>
           </div>
+          <p id="snippet-status" class="muted" role="status"></p>
+          <div id="snippet-result" hidden></div>
         </details>
       </section>
     </div>
@@ -247,8 +256,11 @@
       const snippetPanel = document.querySelector("#snippet-panel");
       const snippet = document.querySelector("#snippet");
       const snippetNote = document.querySelector("#snippet-note");
+      const runSnippet = document.querySelector("#run-snippet");
       const copySnippet = document.querySelector("#copy-snippet");
-      const copyStatus = document.querySelector("#copy-status");
+      const resetSnippet = document.querySelector("#reset-snippet");
+      const snippetStatus = document.querySelector("#snippet-status");
+      const snippetResult = document.querySelector("#snippet-result");
 
       if (!synth || typeof Utterance !== "function") {
         voiceCount.textContent = "Voice listing unavailable.";
@@ -259,6 +271,7 @@
       let voices = [];
       let selectedVoice = null;
       let activeUtterance = null;
+      let snippetEdited = false;
       let languageGroups = [];
       let languageLabels = new Map();
       const selectedLanguages = new Set();
@@ -413,7 +426,14 @@
         updateLanguageSelection();
       }
 
+      function clearSnippetResult() {
+        snippetResult.replaceChildren();
+        snippetResult.hidden = true;
+        snippetStatus.textContent = "";
+      }
+
       function updateSnippet() {
+        if (snippetEdited) return;
         const literal = value => JSON.stringify(value).replace(/</g, "\\u003c");
         const voice = selectedVoice;
         const lookup = voice ? `
@@ -422,7 +442,7 @@
       ?? voices.find(voice => voice.name === ${literal(voice.name)} && voice.lang === ${literal(voice.lang)});
     if (voice) utterance.voice = voice;
     utterance.lang = ${literal(voice.lang)};` : "";
-        snippet.textContent = `<button id="speak-example" type="button">Speak</button>
+        const code = `<button id="speak-example" type="button">Speak</button>
 <script>
   const synth = window.speechSynthesis;${voice ? "\n  synth?.getVoices();" : ""}
 
@@ -435,7 +455,31 @@
         snippetNote.textContent = voice
           ? `Uses ${voice.name} when available. The browser can choose a fallback voice for ${voice.lang}.`
           : "Uses the browser’s default voice.";
-        copyStatus.textContent = "";
+        if (snippet.value !== code) {
+          snippet.value = code;
+          clearSnippetResult();
+        }
+      }
+
+      function runSnippetPreview() {
+        const frame = document.createElement("iframe");
+        frame.title = "Webpage code result";
+        frame.setAttribute("sandbox", "allow-scripts");
+        frame.srcdoc = `<!doctype html>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<script>
+  (() => {
+    const report = message => parent.postMessage({ snippetError: String(message) }, "*");
+    window.addEventListener("error", event => report(event.message));
+    window.addEventListener("unhandledrejection", event => report(event.reason));
+  })();
+<\/script>
+${snippet.value}`;
+        snippetStatus.textContent = snippetEdited ? "" : "Click Speak in the result to hear the example.";
+        snippetResult.hidden = false;
+        snippetResult.replaceChildren(frame);
+        frame.scrollIntoView({ block: "nearest" });
       }
 
       function selectVoice(voice) {
@@ -552,17 +596,35 @@
         }
       });
       sample.addEventListener("input", updateSnippet);
+      snippet.addEventListener("input", () => {
+        snippetEdited = true;
+        snippetNote.textContent = "Reset code to regenerate the example from the current voice and text.";
+        resetSnippet.disabled = false;
+        runSnippet.disabled = copySnippet.disabled = !snippet.value.trim();
+        snippetStatus.textContent = snippetResult.hidden ? "" : "Code edited. Run it to update the result.";
+      });
+      runSnippet.addEventListener("click", runSnippetPreview);
+      resetSnippet.addEventListener("click", () => {
+        snippetEdited = false;
+        resetSnippet.disabled = true;
+        runSnippet.disabled = copySnippet.disabled = false;
+        clearSnippetResult();
+        updateSnippet();
+        snippet.focus();
+      });
       copySnippet.addEventListener("click", async () => {
         try {
-          await navigator.clipboard.writeText(snippet.textContent);
-          copyStatus.textContent = "Copied.";
+          await navigator.clipboard.writeText(snippet.value);
+          snippetStatus.textContent = "Copied.";
         } catch {
-          const range = document.createRange();
-          range.selectNodeContents(snippet);
-          const selection = window.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-          copyStatus.textContent = "Code selected. Use your keyboard shortcut to copy it.";
+          snippet.select();
+          snippetStatus.textContent = "Code selected. Use your keyboard shortcut to copy it.";
+        }
+      });
+      window.addEventListener("message", event => {
+        if (event.origin !== "null" || event.source !== snippetResult.firstElementChild?.contentWindow) return;
+        if (typeof event.data?.snippetError === "string") {
+          snippetStatus.textContent = `Code error: ${event.data.snippetError}`;
         }
       });
       refresh.addEventListener("click", refreshVoices);
